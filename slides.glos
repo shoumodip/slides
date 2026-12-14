@@ -90,7 +90,7 @@ main :: () {
                 app.slides.count = 0
 
                 app.arena.rewind(checkpoint)
-                app.load_file(strings.from_cstring(*list.paths))
+                app.load_file(string(*list.paths))
             }
         }
     }
@@ -125,7 +125,7 @@ load_file :: (this: &App, path: string) {
     text: &Text
     for contents := string(contents); contents != "" {
         line: string
-        line, contents, _ = strings.split(contents, '\n')
+        line, contents, _ = contents.split('\n')
         if line == "" {
             text = null
             continue
@@ -197,7 +197,7 @@ start_worker :: (this: &App) {
         for _, s := range &app.slides {
             if *s == Image {
                 image := &(*s).(Image)
-                path  := strings.to_cstring(image.path, allocator = &app.arena)!
+                path  := image.path.to_cstring(allocator = &app.arena)!
                 defer app.arena.rewind(rawptr(path))
                 image.data = rl.LoadImage(path)
             }
@@ -243,7 +243,7 @@ draw :: (this: &Slide, app: &App) {
             for _, line := range s.lines {
                 s.width = max(
                     s.width,
-                    rl.MeasureTextEx(font, strings.to_cstring(line, allocator = temporary_allocator)!, f32(BASE_FONT_SIZE), 0.0).x
+                    rl.MeasureTextEx(font, line.to_temp_cstring()!, f32(BASE_FONT_SIZE), 0.0).x
                 )
             }
         }
@@ -251,13 +251,13 @@ draw :: (this: &Slide, app: &App) {
         scale := min(w * VIEWPORT / s.width, h * VIEWPORT / f32(BASE_FONT_SIZE) / f32(s.lines.count))
         size  := f32(BASE_FONT_SIZE) * scale
         position := rl.Vector2 {
-            x = (w - s.width * scale) / 2.0,
-            y = (h - size * f32(s.lines.count)) / 2.0,
+            0 = (w - s.width * scale) / 2.0,
+            1 = (h - size * f32(s.lines.count)) / 2.0,
         }
 
         font := app.load_font(s32(size))
         for _, line := range s.lines {
-            rl.DrawTextEx(font, strings.to_cstring(line, allocator = temporary_allocator)!, position, size, 0.0, FOREGROUND)
+            rl.DrawTextEx(font, line.to_temp_cstring()!, position, size, 0.0, FOREGROUND)
             position.y += size
         }
 
