@@ -2,10 +2,10 @@
 Slideshow application for Linux written in [Glos](https://github.com/glos-lang/glos).
 
 ## Quick Start
-Depends on [Raylib](https://github.com/raysan5/raylib)
+Depends on GLFW, OpenGL, FreeType and HarfBuzz.
 
 ```console
-$ glos
+$ glos .
 $ ./slides example
 ```
 

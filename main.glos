@@ -1,0 +1,289 @@
+FOREGROUND_COLOR :: math.Vector4 {0.04, 0.04, 0.04, 1}
+BACKGROUND_COLOR :: math.Vector4 {0.96, 0.96, 0.96, 1}
+
+FONTS :: [?][]u8 {
+    #embed "fonts/DMSans-Regular.ttf",
+    #embed "fonts/NotoColorEmoji.ttf",
+}
+
+VIEWPORT    :: 0.8
+LINE_HEIGHT :: 1.1
+BASE_HEIGHT :: 60.0
+
+main :: () {
+    width  := s32(800)
+    height := s32(600)
+    window := glfw.open_window(width, height, "Slides", use_immediate_events = true)
+    if window == null {
+        os.exit(1)
+    }
+    defer glfw.DestroyWindow(window)
+
+    font: &glr.Font
+    for i, it := range FONTS {
+        it, err := glr.load_font_from_memory(it)
+        if err != null {
+            eprintln("Error: Could not load font #\{i}: \{err}")
+            continue
+        }
+
+        if font == null {
+            font = it
+        } else {
+            font.add_fallback(it)
+        }
+    }
+
+    if font == null {
+        eprintln("Error: Quitting since no fonts could be loaded")
+        os.exit(1)
+    }
+
+    defer {
+        for font != null {
+            next := font.fallback
+            font.free()
+            font = next
+        }
+    }
+
+    ss: Slide_Show
+    defer ss.free()
+
+    if os.args.count >= 2 {
+        path := os.args[1]
+
+        err: error
+        if ss, err = load_slide_show_from_file(path); err != null {
+            eprintln("Error: Could not load slideshow '\{path}': \{err}")
+        }
+    }
+
+    message       := "Drag and Drop slideshow file"
+    message_width := glr.prepare_text(font, message, BASE_HEIGHT).x
+
+    for !glfw.WindowShouldClose(window) {
+        for _, it := range glfw.immediate_events {
+            if it == {
+            case glfw.Event_Window_Size
+                width  = it.width
+                height = it.height
+
+            case glfw.Event_Key
+                if it.action == glfw.PRESS {
+                    if it.key == {
+                    case glfw.KEY_J, glfw.KEY_DOWN, glfw.KEY_L, glfw.KEY_RIGHT
+                        ss.next()
+
+                    case glfw.KEY_K, glfw.KEY_UP, glfw.KEY_H, glfw.KEY_LEFT
+                        ss.prev()
+
+                    case glfw.KEY_Q
+                        return
+                    }
+                }
+
+            case glfw.Event_Mouse_Button
+                if it.button == glfw.MOUSE_BUTTON_LEFT && it.action == glfw.PRESS {
+                    x, y: f64
+                    glfw.GetCursorPos(window, &x, &y)
+
+                    if x >= 0.70 * f64(width) {
+                        ss.next()
+                    }
+
+                    if x <= 0.30 * f64(width) {
+                        ss.prev()
+                    }
+                }
+
+            case glfw.Event_Drop
+                path := it.paths[0]
+                if new, err := load_slide_show_from_file(path); err != null {
+                    eprintln("Error: Could not load slideshow '\{path}': \{err}")
+                } else {
+                    ss.free()
+                    ss = new
+                }
+
+            case
+            }
+        }
+
+        glr.begin(width, height)
+        glr.clear_background(BACKGROUND_COLOR)
+
+        screen   := math.Vector2 {f32(width), f32(height)}
+        viewport := screen * VIEWPORT
+        if ss.slides.count == 0 {
+            draw_lines(font, {message}, message_width, screen)
+        } else {
+            if slide := ss.slides[ss.current]; slide == {
+            case Text
+                if !slide.ready {
+                    for _, it := range slide.lines {
+                        slide.width = max(slide.width, glr.prepare_text(font, it, BASE_HEIGHT).x)
+                    }
+                    slide.ready = true
+                    ss.slides[ss.current] = slide
+                }
+
+                draw_lines(font, slide.lines, slide.width, screen)
+
+            case Image
+                if !slide.ready {
+                    slide.texture, slide.err = glr.load_texture_from_file(slide.path)
+                    slide.ready              = true
+                    ss.slides[ss.current]    = slide
+
+                    if slide.err != null {
+                        eprintln("Error: Could not load image '\{slide.path}': \{slide.err}")
+                    }
+                }
+
+                if slide.err == null {
+                    glr.use_texture_shader(slide.texture)
+
+                    p0 := (screen - viewport) / 2
+                    p1 := (screen + viewport) / 2
+                    glr.draw_quad(
+                        {p0.x, p0.y},
+                        {p1.x, p0.y},
+                        {p1.x, p1.y},
+                        {p0.x, p1.y},
+                        1
+                    )
+                }
+
+            case null
+            }
+        }
+
+        glr.end()
+
+        glfw.SwapBuffers(window)
+        glfw.PollEvents()
+    }
+}
+
+draw_lines :: (font: &glr.Font, lines: []string, base_width: f32, screen: math.Vector2) {
+    if lines.count == 0 {
+        return
+    }
+
+    viewport := screen * VIEWPORT
+    scale    := viewport / {base_width, BASE_HEIGHT * f32(lines.count)}
+    size     := BASE_HEIGHT * min(scale.x, scale.y)
+
+    pen := math.Vector3 {
+        (screen.x - viewport.x) / 2,
+        (screen.y - size * LINE_HEIGHT * f32(lines.count)) / 2 + size * (LINE_HEIGHT - 1) * 0.5
+    }
+
+    for _, it := range lines {
+        pen.y += glr.draw_text(font, it, pen, size, FOREGROUND_COLOR).y * LINE_HEIGHT
+    }
+}
+
+Slide_Show :: struct {
+    contents: string
+    slides:   [..]Slide
+    current:  s64
+}
+
+load_slide_show_from_file :: (path: string) -> Slide_Show, error {
+    ss: Slide_Show
+    ss.contents = string(os.read_file(path)?)
+
+    text: Text
+    for contents := ss.contents; contents != "" {
+        line: string
+        line, contents, _ = contents.split('\n')
+
+        if line == "" {
+            if text.lines.count == 0 {
+                continue
+            }
+
+            ss.slides.push(text)
+            text = {}
+            continue
+        }
+
+        if line[0] == {
+        case '#'
+            continue
+
+        case '@'
+            if text.lines.count == 0 {
+                ss.slides.push(Image {path = line[1..]})
+                continue
+            }
+
+        case '\\'
+            line = line[1..]
+        }
+
+        text.lines.push(line)
+    }
+
+    if text.lines.count != 0 {
+        ss.slides.push(text)
+    }
+
+    return ss, null
+}
+
+free :: (this: &Slide_Show) {
+    for _, it := range &this.slides {
+        it.free()
+    }
+    this.slides.free()
+    mem.free(this.contents.data)
+    mem.zero(this)
+}
+
+next :: (this: &Slide_Show) {
+    if this.current + 1 < this.slides.count {
+        this.current += 1
+    }
+}
+
+prev :: (this: &Slide_Show) {
+    if this.current > 0 {
+        this.current -= 1
+    }
+}
+
+Slide :: union {
+    Text
+    Image
+}
+
+Text :: struct {
+    lines: [..]string
+    width: f32
+    ready: bool
+}
+
+Image :: struct {
+    path:    string
+    texture: glr.Texture
+    err:     error
+    ready:   bool
+}
+
+free :: (this: &Slide) {
+    if slide := *this; slide == {
+    case Text;  slide.lines.free()
+    case Image; slide.texture.free()
+    case null
+    }
+    mem.zero(this)
+}
+
+os   :: #import "os"
+mem  :: #import "memory"
+glr  :: #import "opengl/renderer"
+glfw :: #import "glfw"
+math :: #import "math"
