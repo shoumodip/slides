@@ -7,7 +7,6 @@ FONTS :: [?][]u8 {
 }
 
 VIEWPORT    :: 0.8
-LINE_HEIGHT :: 1.1
 BASE_HEIGHT :: 60.0
 
 main :: () {
@@ -59,8 +58,8 @@ main :: () {
         }
     }
 
-    message       := "Drag and Drop slideshow file"
-    message_width := glr.prepare_text(font, message, BASE_HEIGHT).x
+    message         := "Drag and Drop slideshow file"
+    message_extents := glr.prepare_text(font, BASE_HEIGHT, message)
 
     for !glfw.WindowShouldClose(window) {
         for _, it := range glfw.immediate_events {
@@ -116,19 +115,21 @@ main :: () {
         screen   := math.Vector2 {f32(width), f32(height)}
         viewport := screen * VIEWPORT
         if ss.slides.count == 0 {
-            draw_lines(font, {message}, message_width, screen)
+            draw_lines(font, {message}, message_extents, screen)
         } else {
             if slide := ss.slides[ss.current]; slide == {
             case Text
                 if !slide.ready {
                     for _, it := range slide.lines {
-                        slide.width = max(slide.width, glr.prepare_text(font, it, BASE_HEIGHT).x)
+                        extents         := glr.prepare_text(font, BASE_HEIGHT, it)
+                        slide.extents.x  = max(slide.extents.x, extents.x)
+                        slide.extents.y += extents.y
                     }
                     slide.ready = true
                     ss.slides[ss.current] = slide
                 }
 
-                draw_lines(font, slide.lines, slide.width, screen)
+                draw_lines(font, slide.lines, slide.extents, screen)
 
             case Image
                 if !slide.ready {
@@ -166,22 +167,19 @@ main :: () {
     }
 }
 
-draw_lines :: (font: &glr.Font, lines: []string, base_width: f32, screen: math.Vector2) {
+draw_lines :: (font: &glr.Font, lines: []string, extents: math.Vector2, screen: math.Vector2) {
     if lines.count == 0 {
         return
     }
 
     viewport := screen * VIEWPORT
-    scale    := viewport / {base_width, BASE_HEIGHT * f32(lines.count)}
-    size     := BASE_HEIGHT * min(scale.x, scale.y)
-
-    pen := math.Vector3 {
-        (screen.x - viewport.x) / 2,
-        (screen.y - size * LINE_HEIGHT * f32(lines.count)) / 2 + size * (LINE_HEIGHT - 1) * 0.5
-    }
-
+    scale    := viewport / extents
+    scale    := min(scale.x, scale.y)
+    size     := BASE_HEIGHT * scale
+    extents  *= scale
+    pen      := math.Vector3 {(screen.x - viewport.x) / 2, (screen.y - extents.y) / 2}
     for _, it := range lines {
-        pen.y += glr.draw_text(font, it, pen, size, FOREGROUND_COLOR).y * LINE_HEIGHT
+        pen.y += glr.draw_text(font, size, it, pen, FOREGROUND_COLOR).y
     }
 }
 
@@ -261,9 +259,9 @@ Slide :: union {
 }
 
 Text :: struct {
-    lines: [..]string
-    width: f32
-    ready: bool
+    lines:   [..]string
+    extents: math.Vector2
+    ready:   bool
 }
 
 Image :: struct {
