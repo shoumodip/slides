@@ -1,5 +1,5 @@
 # Slides
-Slideshow application for Linux written in [Glos](https://github.com/glos-lang/glos).
+Slideshow application written in [Glos](https://github.com/glos-lang/glos).
 
 ## Quick Start
 Depends on GLFW, OpenGL, FreeType and HarfBuzz.
