@@ -18,7 +18,8 @@ main :: () {
     }
     defer glfw.DestroyWindow(window)
 
-    font: &glr.Font
+    font:  &glr.Font
+    fonts: [..]&glr.Font
     for i, it := range FONTS {
         it, err := glr.load_font_from_memory(it)
         if err != null {
@@ -31,6 +32,7 @@ main :: () {
         } else {
             font.add_fallback(it)
         }
+        fonts.push(it)
     }
 
     if font == null {
@@ -39,11 +41,10 @@ main :: () {
     }
 
     defer {
-        for font != null {
-            next := font.fallback
-            font.free()
-            font = next
+        for _, it := range fonts {
+            it.free()
         }
+        fonts.free()
     }
 
     ss: Slide_Show
